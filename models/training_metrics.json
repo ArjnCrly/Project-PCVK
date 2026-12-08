@@ -1,0 +1,68 @@
+{
+  "accuracy": 70.71,
+  "macro_f1": 68.64,
+  "weighted_f1": 70.4,
+  "per_class": {
+    "netral": {
+      "precision": 60.92,
+      "recall": 64.23,
+      "f1": 62.53,
+      "support": 1233
+    },
+    "senang": {
+      "precision": 80.23,
+      "recall": 85.34,
+      "f1": 82.71,
+      "support": 1774
+    },
+    "sedih": {
+      "precision": 65.79,
+      "recall": 56.3,
+      "f1": 60.67,
+      "support": 1247
+    }
+  },
+  "confusion_matrix": [
+    [
+      792,
+      188,
+      253
+    ],
+    [
+      148,
+      1514,
+      112
+    ],
+    [
+      360,
+      185,
+      702
+    ]
+  ],
+  "classes": [
+    "netral",
+    "senang",
+    "sedih"
+  ],
+  "hog_dimensions": 3348,
+  "pca_components": 250,
+  "pca_explained_variance_pct": 81.82,
+  "pca_method": "knn (cosine, k=15, skip=5, wp=0.4)",
+  "train_samples": 17010,
+  "train_samples_augmented": 34020,
+  "test_samples": 4254,
+  "train_counts": {
+    "netral": 4965,
+    "senang": 7215,
+    "sedih": 4830
+  },
+  "test_counts": {
+    "netral": 1233,
+    "senang": 1774,
+    "sedih": 1247
+  },
+  "dataset_source": "Kaggle - msambare/fer2013",
+  "split_mode": "Kaggle Train/Test Split (msambare/fer2013)",
+  "training_time_sec": 38.03,
+  "trained_at": "2026-12-08 11:04:43"
+}

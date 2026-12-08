@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Deteksi &amp; Klasifikasi Ekspresi Wajah | HOG + PCA</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=5" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 8V6a2 2 0 0 1 2-2h2" />
+            <path d="M20 8V6a2 2 0 0 0-2-2h-2" />
+            <path d="M4 16v2a2 2 0 0 0 2 2h2" />
+            <path d="M20 16v2a2 2 0 0 1-2 2h-2" />
+            <circle cx="9" cy="10" r="1" fill="currentColor" />
+            <circle cx="15" cy="10" r="1" fill="currentColor" />
+            <path d="M8.5 14.5c1 1.2 2.2 1.8 3.5 1.8s2.5-.6 3.5-1.8" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div>
+          <h1>Deteksi &amp; Klasifikasi Ekspresi Wajah</h1>
+          <p class="subtitle">Proyek Akhir PCVK Kelompok 2 &bull; Ekstraksi Fitur <strong>HOG</strong> &bull; Klasifikasi <strong>PCA</strong> &bull; Dataset <strong>Kaggle FER-2013</strong></p>
+        </div>
+      </div>
+
+      <div class="header-badges">
+        <span class="badge" id="model-status-badge">Memeriksa model...</span>
+        <span class="badge badge-outline" id="accuracy-badge">Akurasi: -</span>
+      </div>
+    </header>
+
+    <!-- Navigasi Tab Utama -->
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="classify" role="tab">Input Foto (Kamera / Galeri)</button>
+      <button class="tab-btn" data-tab="dataset" role="tab">Dataset &amp; Evaluasi Model</button>
+    </nav>
+
+    <!-- TAB 1: INPUT FOTO (KAMERA ATAU GALERI) -> OUTPUT DETEKSI & KLASIFIKASI -->
+    <section id="tab-classify" class="tab-panel active">
+      <div class="grid-main">
+        <!-- PANEL KIRI: INPUT CITRA -->
+        <div class="stack">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>1. Input Foto Wajah</h2>
+                <p class="muted">Pilih sumber foto dari <strong>Galeri / File</strong> atau ambil langsung lewat <strong>Kamera Laptop</strong>.</p>
+              </div>
+            </div>
+
+            <!-- Pilihan Sumber Input -->
+            <div class="source-switcher" role="tablist">
+              <button type="button" class="source-btn active" data-source="gallery">Dari Galeri / File</button>
+              <button type="button" class="source-btn" data-source="camera">Ambil dari Kamera Laptop</button>
+            </div>
+
+            <!-- SUB-PANEL A: GALERI / UPLOAD FILE -->
+            <div id="source-gallery" class="source-panel active">
+              <form id="gallery-form">
+                <input type="file" id="gallery-input" accept="image/*" hidden />
+                <label for="gallery-input" class="drop-area" id="drop-area">
+                  <div id="gallery-preview-wrap" class="gallery-preview-wrap hidden">
+                    <img id="gallery-preview-img" alt="Pratinjau foto dari galeri" />
+                  </div>
+                  <span class="drop-title" id="drop-title">Klik untuk pilih foto dari Galeri atau seret gambar ke sini</span>
+                  <span class="muted small">Mendukung format JPG, JPEG, PNG, BMP</span>
+                </label>
+
+                <div class="options-row">
+                  <label class="toggle">
+                    <input type="checkbox" id="chk-cropped-mode" />
+                    <span>Foto sudah berupa crop wajah (lewati Haar Cascade)</span>
+                  </label>
+                </div>
+
+                <div class="action-row">
+                  <button type="submit" class="btn btn-primary btn-full" id="btn-classify-gallery" disabled>
+                    Deteksi &amp; Klasifikasi Ekspresi
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- SUB-PANEL B: KAMERA LAPTOP -->
+            <div id="source-camera" class="source-panel">
+              <div class="video-stage">
+                <video id="webcam-video" autoplay playsinline muted></video>
+                <canvas id="webcam-overlay"></canvas>
+                <div class="video-placeholder" id="webcam-placeholder">
+                  <div class="placeholder-inner">
+                    <p>Klik <strong>Buka Kamera</strong> lalu tekan <strong>Jepret Foto &amp; Klasifikasi</strong> untuk mendeteksi ekspresi wajah dari foto kamera laptop.</p>
+                    <p class="muted small">Berjalan 100% lokal di perangkat Anda.</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="controls-bar">
+                <div class="btn-group">
+                  <button type="button" class="btn" id="btn-start-cam">Buka Kamera</button>
+                  <button type="button" class="btn btn-primary" id="btn-capture-photo" disabled>Jepret Foto &amp; Klasifikasi</button>
+                  <button type="button" class="btn btn-danger" id="btn-stop-cam" disabled>Tutup</button>
+                </div>
+              </div>
+
+              <div class="options-row">
+                <label class="toggle">
+                  <input type="checkbox" id="chk-mirror" checked />
+                  <span>Cermin (Mirror)</span>
+                </label>
+                <label class="toggle">
+                  <input type="checkbox" id="chk-live-auto" />
+                  <span>Mode Deteksi Live Otomatis (tanpa jepret)</span>
+                </label>
+              </div>
+              <p class="error-banner hidden" id="cam-error"></p>
+            </div>
+
+            <!-- UJI CEPAT SAMPEL KAGGLE -->
+            <div class="sample-quick">
+              <div class="sample-quick-header">
+                <h3>Uji Cepat Sampel Dataset Kaggle (FER-2013)</h3>
+                <button class="btn btn-sm" id="btn-refresh-samples" type="button">Acak Sampel</button>
+              </div>
+              <div class="sample-groups" id="quick-sample-grid">
+                <p class="muted">Memuat sampel dataset...</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL KANAN: OUTPUT DETEKSI & KLASIFIKASI -->
+        <div class="stack">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>2. Output Deteksi &amp; Klasifikasi</h2>
+                <p class="muted">Hasil deteksi wajah, ekstraksi fitur HOG, dan klasifikasi ekspresi PCA dari citra input.</p>
+              </div>
+              <span class="live-pill" id="output-source-pill">Belum ada input</span>
+            </div>
+
+            <!-- Placeholder sebelum ada hasil -->
+            <div id="output-empty" class="empty-state">
+              Masukkan foto wajah dari <strong>Galeri</strong>, jepret lewat <strong>Kamera Laptop</strong>, atau klik sampel Kaggle di sebelah kiri untuk melihat hasil klasifikasi ekspresi (<strong>Netral</strong>, <strong>Senang</strong>, atau <strong>Sedih</strong>).
+            </div>
+
+            <!-- Container Output -->
+            <div id="output-content" class="hidden">
+              <!-- Gambar Output dengan Bounding Box -->
+              <div class="output-image-stage">
+                <img id="out-annotated" alt="Hasil deteksi dan klasifikasi ekspresi wajah" />
+              </div>
+
+              <!-- Selector jika lebih dari 1 wajah terdeteksi -->
+              <div id="face-selector" class="face-selector hidden"></div>
+
+              <!-- Kartu Ekspresi Utama -->
+              <div class="expression-hero" id="out-hero-card">
+                <div class="hero-main">
+                  <span class="hero-emoji" id="out-emoji">-</span>
+                  <div class="hero-text">
+                    <span class="hero-caption" id="out-caption">Hasil Klasifikasi Ekspresi</span>
+                    <div class="hero-label" id="out-label">-</div>
+                    <div class="hero-conf" id="out-conf">Keyakinan: -</div>
+                  </div>
+                </div>
+                <div class="hero-meta">
+                  <div><span>Wajah</span><strong id="out-face-count">0</strong></div>
+                  <div><span>Waktu</span><strong id="out-ms">- ms</strong></div>
+                </div>
+              </div>
+
+              <!-- Skor Probabilitas PCA -->
+              <div class="subcard">
+                <h3>Skor Probabilitas Kelas (PCA)</h3>
+                <div class="prob-list">
+                  <div class="prob-row">
+                    <div class="prob-meta"><span>Netral</span><strong id="out-score-netral">0%</strong></div>
+                    <div class="progress"><div class="progress-fill netral" id="out-bar-netral" style="width:0%"></div></div>
+                  </div>
+                  <div class="prob-row">
+                    <div class="prob-meta"><span>Senang</span><strong id="out-score-senang">0%</strong></div>
+                    <div class="progress"><div class="progress-fill senang" id="out-bar-senang" style="width:0%"></div></div>
+                  </div>
+                  <div class="prob-row">
+                    <div class="prob-meta"><span>Sedih</span><strong id="out-score-sedih">0%</strong></div>
+                    <div class="progress"><div class="progress-fill sedih" id="out-bar-sedih" style="width:0%"></div></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tahapan Pipeline PCVK -->
+              <div class="subcard">
+                <div class="pipeline-header">
+                  <h3>Visualisasi Proses (ROI &rarr; Grayscale &rarr; HOG &rarr; PCA)</h3>
+                  <span class="muted small" id="out-pca-coords">PCA: (-, -)</span>
+                </div>
+                <div class="preview-triple">
+                  <div class="preview-box">
+                    <img id="out-roi" alt="Crop ROI wajah" />
+                    <span>1. Crop Wajah</span>
+                  </div>
+                  <div class="preview-box">
+                    <img id="out-preprocessed" alt="Grayscale 48x48" />
+                    <span>2. Grayscale (48&times;48)</span>
+                  </div>
+                  <div class="preview-box">
+                    <img id="out-hog" alt="Visualisasi gradien HOG" />
+                    <span>3. Fitur HOG</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <p class="error-banner hidden" id="output-error"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: DATASET & EVALUASI MODEL -->
+    <section id="tab-dataset" class="tab-panel">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <span class="stat-label">Total Dataset Dipakai</span>
+          <strong class="stat-value" id="ds-total">-</strong>
+          <span class="muted small" id="ds-source">Kaggle - msambare/fer2013</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Total Data Latih</span>
+          <strong class="stat-value" id="ds-train-total">-</strong>
+          <span class="muted small" id="ds-train-aug">-</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Total Data Uji Dipakai</span>
+          <strong class="stat-value" id="ds-test-total">-</strong>
+          <span class="muted small" id="ds-test-ratio">-</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Akurasi Data Uji</span>
+          <strong class="stat-value accent" id="eval-acc">-</strong>
+          <span class="muted small" id="eval-f1">Macro F1: -</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Dimensi Fitur HOG</span>
+          <strong class="stat-value" id="eval-hog-dim">-</strong>
+          <span class="muted small">Multi-scale + Regional (mulut &amp; alis)</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Komponen Utama PCA</span>
+          <strong class="stat-value" id="eval-pca-dim">-</strong>
+          <span class="muted small" id="eval-pca-var">Variansi: -</span>
+        </div>
+      </div>
+
+      <div class="grid-two" style="margin-top: 18px;">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Distribusi Dataset &amp; Performa Per Kelas</h2>
+              <p class="muted" id="ds-summary-note">Evaluasi dilakukan pada data uji resmi FER-2013 Kaggle (tanpa kebocoran data latih).</p>
+            </div>
+            <button class="btn btn-primary" id="btn-retrain" type="button">Latih Ulang Model</button>
+          </div>
+
+          <div class="table-wrap">
+            <table class="metrics-table">
+              <thead>
+                <tr>
+                  <th>Kelas</th>
+                  <th>Data Latih</th>
+                  <th>Data Uji</th>
+                  <th>Total</th>
+                  <th>Precision</th>
+                  <th>Recall</th>
+                  <th>F1-Score</th>
+                </tr>
+              </thead>
+              <tbody id="class-metrics-body">
+                <tr><td colspan="7" class="muted">Memuat metrik...</td></tr>
+              </tbody>
+              <tfoot id="class-metrics-foot"></tfoot>
+            </table>
+          </div>
+
+          <div class="train-log-box hidden" id="train-log-box">
+            <div class="train-log-header">
+              <strong>Log Pelatihan Model</strong>
+              <span id="train-status-text">Menunggu...</span>
+            </div>
+            <pre id="train-logs"></pre>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Confusion Matrix</h2>
+          <p class="muted">Perbandingan label sebenarnya vs prediksi HOG + PCA pada data uji.</p>
+          <div class="plot-box">
+            <img id="plot-cm" alt="Confusion Matrix HOG + PCA" />
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-two" style="margin-top: 18px;">
+        <div class="card">
+          <h2>Sebaran 2D Ruang PCA (PC1 vs PC2)</h2>
+          <p class="muted">Proyeksi sampel wajah pada dua komponen utama pertama setelah ekstraksi HOG.</p>
+          <div class="plot-box">
+            <img id="plot-pca-2d" alt="Sebaran 2D PCA" />
+          </div>
+        </div>
+        <div class="card">
+          <h2>Kurva Explained Variance PCA</h2>
+          <p class="muted">Kumulatif informasi variansi fitur HOG yang dipertahankan oleh komponen PCA.</p>
+          <div class="plot-box">
+            <img id="plot-pca-var" alt="Explained Variance PCA" />
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}?v=5"></script>
+</body>
+</html>

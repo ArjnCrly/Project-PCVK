@@ -1,0 +1,15 @@
+# Python & virtual environment
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Raw downloaded archives & extracted dataset images
+downloads/
+dataset/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
