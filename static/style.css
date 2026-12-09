@@ -496,17 +496,6 @@ h3 {
   gap: 14px;
 }
 
-.hero-emoji {
-  width: 52px;
-  height: 52px;
-  border-radius: 12px;
-  background: var(--surface);
-  display: grid;
-  place-items: center;
-  font-size: 1.6rem;
-  flex-shrink: 0;
-}
-
 .hero-caption {
   font-size: 0.74rem;
   text-transform: uppercase;

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Deteksi &amp; Klasifikasi Ekspresi Wajah | HOG + PCA</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=5" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=7" />
 </head>
 <body>
   <div class="app-shell">
@@ -124,7 +124,6 @@
             <div class="sample-quick">
               <div class="sample-quick-header">
                 <h3>Uji Cepat Sampel Dataset Kaggle (FER-2013)</h3>
-                <button class="btn btn-sm" id="btn-refresh-samples" type="button">Acak Sampel</button>
               </div>
               <div class="sample-groups" id="quick-sample-grid">
                 <p class="muted">Memuat sampel dataset...</p>
@@ -162,7 +161,6 @@
               <!-- Kartu Ekspresi Utama -->
               <div class="expression-hero" id="out-hero-card">
                 <div class="hero-main">
-                  <span class="hero-emoji" id="out-emoji">-</span>
                   <div class="hero-text">
                     <span class="hero-caption" id="out-caption">Hasil Klasifikasi Ekspresi</span>
                     <div class="hero-label" id="out-label">-</div>
@@ -325,6 +323,6 @@
     </section>
   </div>
 
-  <script src="{{ url_for('static', filename='app.js') }}?v=5"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v=7"></script>
 </body>
 </html>

@@ -5,11 +5,6 @@
     senang: "#22c55e",
     sedih: "#a855f7",
   };
-  const CLASS_ICON = {
-    netral: "😐",
-    senang: "😄",
-    sedih: "😢",
-  };
   const SOURCE_LABELS = {
     gallery: "Input: Foto Galeri",
     camera: "Input: Foto Kamera Laptop",
@@ -73,7 +68,6 @@
   const outAnnotated = document.getElementById("out-annotated");
   const faceSelector = document.getElementById("face-selector");
   const outHeroCard = document.getElementById("out-hero-card");
-  const outEmoji = document.getElementById("out-emoji");
   const outLabel = document.getElementById("out-label");
   const outConf = document.getElementById("out-conf");
   const outFaceCount = document.getElementById("out-face-count");
@@ -85,7 +79,6 @@
 
   // --- Elemen Dataset & Evaluasi ---
   const btnRetrain = document.getElementById("btn-retrain");
-  const btnRefreshSamples = document.getElementById("btn-refresh-samples");
   const trainLogBox = document.getElementById("train-log-box");
   const trainStatusText = document.getElementById("train-status-text");
   const trainLogsPre = document.getElementById("train-logs");
@@ -112,7 +105,6 @@
   function showFaceDetail(face) {
     const label = face.label;
     outHeroCard.className = `expression-hero ${label}`;
-    outEmoji.textContent = CLASS_ICON[label] || "🙂";
     outLabel.textContent = label.toUpperCase();
     outConf.textContent = `Keyakinan: ${face.confidence.toFixed(1)}%`;
 
@@ -156,7 +148,6 @@
     if (faces.length === 0) {
       faceSelector.classList.add("hidden");
       outHeroCard.className = "expression-hero";
-      outEmoji.textContent = "❓";
       outLabel.textContent = "Wajah Tidak Terdeteksi";
       outConf.textContent = "Coba foto lain atau posisikan wajah menghadap kamera";
       CLASSES.forEach((cls) => {
@@ -448,7 +439,6 @@
       container.innerHTML = `<p class="muted">Gagal memuat sampel dataset.</p>`;
     }
   }
-  btnRefreshSamples.addEventListener("click", loadDatasetSamples);
 
   // --- Status & Evaluasi ---
   function renderStatusAndMetrics(data) {
