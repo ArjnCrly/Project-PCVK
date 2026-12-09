@@ -54,6 +54,23 @@ def _get_hog_descriptors() -> Dict[str, object]:
     return _thread_local.hog_bundle
 
 
+def get_hog_feature_breakdown() -> Dict[str, int]:
+    """Mengembalikan rincian jumlah fitur tiap komponen HOG."""
+    bundle = _get_hog_descriptors()
+    full_8x8 = int(bundle["full"][0].getDescriptorSize())
+    full_6x6 = int(bundle["full"][1].getDescriptorSize())
+    mouth = int(bundle["mouth"].getDescriptorSize())
+    brow = int(bundle["brow"].getDescriptorSize())
+    return {
+        "image_pixels": int(IMAGE_SIZE[0] * IMAGE_SIZE[1]),
+        "full_8x8": full_8x8,
+        "full_6x6": full_6x6,
+        "mouth": mouth,
+        "brow": brow,
+        "total": full_8x8 + full_6x6 + mouth + brow,
+    }
+
+
 def load_face_detector() -> cv2.CascadeClassifier:
     """Memuat model detektor wajah Haar Cascade bawaan OpenCV."""
     cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"

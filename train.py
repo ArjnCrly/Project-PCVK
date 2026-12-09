@@ -11,6 +11,7 @@ import matplotlib
 import numpy as np
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
 from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler, normalize
 
 from config import (
     CLASSES,
@@ -158,6 +159,151 @@ def save_pca_plots(model: PCAClassifier, out_dir: Path) -> None:
     plt.close(fig)
 
 
+def _metric_summary(y_true: np.ndarray, y_pred: np.ndarray) -> Dict[str, float]:
+    """Menghitung akurasi (%) dan macro precision/recall/f1 pada data uji."""
+    rep = classification_report(y_true, y_pred, labels=CLASSES, output_dict=True, zero_division=0)
+    return {
+        "accuracy": round(float(accuracy_score(y_true, y_pred)) * 100, 2),
+        "precision": round(float(rep["macro avg"]["precision"]), 3),
+        "recall": round(float(rep["macro avg"]["recall"]), 3),
+        "f1": round(float(rep["macro avg"]["f1-score"]), 3),
+    }
+
+
+def _cosine_knn_predict(
+    Z_train: np.ndarray,
+    y_train: np.ndarray,
+    Z_test: np.ndarray,
+    k: int = 15,
+    alpha: float = 0.5,
+    batch_size: int = 512,
+) -> np.ndarray:
+    """Prediksi cosine k-NN berbobot jarak secara batch."""
+    total = len(y_train)
+    n_cls = len(CLASSES)
+    cw = {
+        cls: float((total / (n_cls * max(int(np.sum(y_train == cls)), 1))) ** alpha)
+        for cls in CLASSES
+    }
+    preds: List[str] = []
+    for start in range(0, len(Z_test), batch_size):
+        sims = Z_test[start : start + batch_size] @ Z_train.T
+        top_idx = np.argpartition(sims, -k, axis=1)[:, -k:]
+        top_sims = np.take_along_axis(sims, top_idx, axis=1)
+        weights = 1.0 / np.maximum(1.0 - top_sims, 1e-4)
+        top_labels = y_train[top_idx]
+        scores = np.vstack([(weights * (top_labels == cls)).sum(axis=1) * cw[cls] for cls in CLASSES]).T
+        preds.extend([CLASSES[int(i)] for i in np.argmax(scores, axis=1)])
+    return np.asarray(preds)
+
+
+def _evaluate_comparisons(
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    X_test: np.ndarray,
+    y_test: np.ndarray,
+    primary_model: PCAClassifier,
+    primary_pred: np.ndarray,
+    log: Callable[[str], None],
+) -> List[Dict]:
+    """Mengevaluasi beberapa konfigurasi HOG dan PCA pada data uji untuk tabel perbandingan."""
+    log("Menghitung perbandingan lengkap konfigurasi model pada data uji...")
+    results: List[Dict] = []
+
+    # 1. Baseline k-NN tanpa PCA - hanya HOG Full 8x8 (900 fitur)
+    sc_8 = StandardScaler()
+    Z_tr_8 = normalize(sc_8.fit_transform(X_train[:, :900]).astype(np.float32), axis=1).astype(np.float32)
+    Z_te_8 = normalize(sc_8.transform(X_test[:, :900]).astype(np.float32), axis=1).astype(np.float32)
+    pred_8 = _cosine_knn_predict(Z_tr_8, y_train, Z_te_8)
+    results.append({
+        "id": "knn_hog_8x8",
+        "model": "Cosine k-NN",
+        "features": "HOG Full 8×8",
+        "selection": "Tanpa PCA (Baseline)",
+        "num_features": 900,
+        "feature_scope": "hog_8x8",
+        "is_primary": False,
+        **_metric_summary(y_test, pred_8),
+    })
+
+    # 2. Baseline k-NN tanpa PCA - seluruh 3.348 fitur HOG
+    X_tr_scaled = primary_model.scaler.transform(X_train).astype(np.float32)
+    X_te_scaled = primary_model.scaler.transform(X_test).astype(np.float32)
+    pred_full_hog = _cosine_knn_predict(
+        normalize(X_tr_scaled, axis=1).astype(np.float32),
+        y_train,
+        normalize(X_te_scaled, axis=1).astype(np.float32),
+    )
+    results.append({
+        "id": "knn_hog_all",
+        "model": "Cosine k-NN",
+        "features": "HOG Multi-Scale + Regional",
+        "selection": "Tanpa PCA (Baseline)",
+        "num_features": int(X_train.shape[1]),
+        "feature_scope": "hog_all",
+        "is_primary": False,
+        **_metric_summary(y_test, pred_full_hog),
+    })
+
+    # 3. PCA Subspace Reconstruction per kelas (40 PC per kelas)
+    sub_model = PCAClassifier(n_components=40, method="subspace").fit(X_train, y_train)
+    pred_sub = sub_model.predict(X_test)
+    results.append({
+        "id": "pca_subspace",
+        "model": "PCA Subspace",
+        "features": "HOG Multi-Scale + Regional",
+        "selection": "PCA per Kelas (40 PC)",
+        "num_features": 40,
+        "feature_scope": "pca_40",
+        "is_primary": False,
+        **_metric_summary(y_test, pred_sub),
+    })
+
+    # 4. PCA + Nearest Centroid (ruang PCA utama 245 fitur)
+    cent_mat = np.vstack([primary_model.centroids_[c] for c in primary_model.classes_])
+    Z_te_primary = primary_model.transform(X_test)
+    pred_cent = np.asarray([primary_model.classes_[int(i)] for i in np.argmax(Z_te_primary @ cent_mat.T, axis=1)])
+    results.append({
+        "id": "pca_centroid",
+        "model": "PCA + Nearest Centroid",
+        "features": "HOG Multi-Scale + Regional",
+        "selection": f"PCA ({primary_model.pca.n_components_} PC, skip {primary_model.skip_pcs_})",
+        "num_features": int(primary_model.X_pca_train_.shape[1]),
+        "feature_scope": "pca_active",
+        "is_primary": False,
+        **_metric_summary(y_test, pred_cent),
+    })
+
+    # 5. PCA + Cosine k-NN standar (200 PC tanpa skip & whitening)
+    Z_tr_200 = normalize(primary_model.pca.transform(X_tr_scaled)[:, :200].astype(np.float32), axis=1).astype(np.float32)
+    Z_te_200 = normalize(primary_model.pca.transform(X_te_scaled)[:, :200].astype(np.float32), axis=1).astype(np.float32)
+    pred_200 = _cosine_knn_predict(Z_tr_200, y_train, Z_te_200)
+    results.append({
+        "id": "pca_200_knn",
+        "model": "PCA + Cosine k-NN",
+        "features": "HOG Multi-Scale + Regional",
+        "selection": "PCA Standar (200 PC)",
+        "num_features": 200,
+        "feature_scope": "pca_200",
+        "is_primary": False,
+        **_metric_summary(y_test, pred_200),
+    })
+
+    # 6. Model Utama: PCA + Power-Whitened Cosine k-NN
+    results.append({
+        "id": "pca_whitened_knn",
+        "model": "PCA + Power-Whitened k-NN",
+        "features": "HOG Multi-Scale + Regional",
+        "selection": f"PCA ({primary_model.pca.n_components_} PC, skip {primary_model.skip_pcs_}, wp={primary_model.whiten_power})",
+        "num_features": int(primary_model.X_pca_train_.shape[1]),
+        "feature_scope": "pca_active",
+        "is_primary": True,
+        **_metric_summary(y_test, primary_pred),
+    })
+
+    return results
+
+
 def train_and_evaluate(
     progress_callback: Optional[Callable[[str], None]] = None,
 ) -> Dict:
@@ -225,6 +371,7 @@ def train_and_evaluate(
 
     cm = save_confusion_matrix_plot(y_test, y_pred, MODELS_DIR / "confusion_matrix.png")
     save_pca_plots(model, MODELS_DIR)
+    comparisons = _evaluate_comparisons(X_train, y_train, X_test, y_test, model, y_pred, log)
 
     log("Menyimpan model terlatih...")
     joblib.dump(model, MODEL_PATH, compress=3)
@@ -257,6 +404,10 @@ def train_and_evaluate(
         "hog_dimensions": int(X_train.shape[1]),
         "pca_components": int(model.pca.n_components_),
         "pca_explained_variance_pct": round(explained_var, 2),
+        "pca_explained_variance_ratios": [
+            round(float(v) * 100, 4) for v in model.pca.explained_variance_ratio_
+        ],
+        "comparisons": comparisons,
         "pca_method": (
             f"{PCA_PARAMS['method']} ({PCA_PARAMS['metric']}, k={PCA_PARAMS['n_neighbors']}, "
             f"skip={PCA_PARAMS['skip_top_pcs']}, wp={PCA_PARAMS['whiten_power']})"

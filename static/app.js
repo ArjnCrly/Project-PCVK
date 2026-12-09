@@ -467,9 +467,128 @@
       document.getElementById("ds-test-ratio").textContent = `${testPct}% dari total dataset`;
       document.getElementById("eval-acc").textContent = `${m.accuracy}%`;
       document.getElementById("eval-f1").textContent = `Macro F1: ${m.macro_f1}%`;
-      document.getElementById("eval-hog-dim").textContent = `${m.hog_dimensions.toLocaleString("id-ID")} Fitur`;
-      document.getElementById("eval-pca-dim").textContent = `${m.pca_components} Komponen`;
-      document.getElementById("eval-pca-var").textContent = `Variansi: ${m.pca_explained_variance_pct}%`;
+
+      const fInfo = data.feature_info || {};
+      const hogInfo = fInfo.hog || {
+        image_pixels: 2304,
+        full_8x8: 900,
+        full_6x6: 1764,
+        mouth: 324,
+        brow: 360,
+        total: m.hog_dimensions || 3348,
+      };
+      const hogTotal = Number(m.hog_dimensions || hogInfo.total || 3348);
+
+      const skipMatch = String(m.pca_method || "").match(/skip=(\d+)/);
+      const kMatch = String(m.pca_method || "").match(/k=(\d+)/);
+      const wpMatch = String(m.pca_method || "").match(/wp=([0-9.]+)/);
+      const pcaInfo = fInfo.pca || {
+        total_components: Number(m.pca_components || 250),
+        skip_top_pcs: skipMatch ? Number(skipMatch[1]) : 0,
+        active_features: Number(m.pca_components || 250) - (skipMatch ? Number(skipMatch[1]) : 0),
+        whiten_power: wpMatch ? Number(wpMatch[1]) : 0.4,
+        n_neighbors: kMatch ? Number(kMatch[1]) : 15,
+        metric: "cosine",
+        class_balance_alpha: 0.5,
+        train_vectors: Number(m.train_samples_augmented || m.train_samples || 34020),
+      };
+      const reductionPct = (
+        pcaInfo.reduction_pct != null
+          ? Number(pcaInfo.reduction_pct)
+          : (1 - pcaInfo.active_features / Math.max(hogTotal, 1)) * 100
+      ).toFixed(2);
+
+      document.getElementById("eval-hog-dim").textContent = `${hogTotal.toLocaleString("id-ID")} Fitur`;
+      document.getElementById("eval-hog-detail").textContent =
+        `${hogInfo.full_8x8} (8×8) + ${hogInfo.full_6x6.toLocaleString("id-ID")} (6×6) + ${hogInfo.mouth} mulut + ${hogInfo.brow} alis`;
+      document.getElementById("eval-pca-dim").textContent = `${pcaInfo.active_features} Fitur Aktif`;
+      document.getElementById("eval-pca-var").textContent =
+        `${pcaInfo.total_components} PC (skip ${pcaInfo.skip_top_pcs} awal) • Variansi ${m.pca_explained_variance_pct}%`;
+
+      document.getElementById("fp-hog-dim").textContent = `${hogTotal.toLocaleString("id-ID")} Fitur`;
+      document.getElementById("fp-hog-sub").textContent =
+        `Wajah 8×8 (${hogInfo.full_8x8}) + 6×6 (${hogInfo.full_6x6.toLocaleString("id-ID")}) + Mulut (${hogInfo.mouth}) + Alis (${hogInfo.brow})`;
+      document.getElementById("fp-pca-total").textContent = `${pcaInfo.total_components} Komponen`;
+      document.getElementById("fp-pca-var").textContent =
+        `Menyimpan ${m.pca_explained_variance_pct}% variansi informasi HOG`;
+      document.getElementById("fp-pca-active").textContent = `${pcaInfo.active_features} Fitur PCA`;
+      document.getElementById("fp-pca-sub").textContent =
+        `Skip ${pcaInfo.skip_top_pcs} PC awal • Reduksi ${reductionPct}% • k-NN (k=${pcaInfo.n_neighbors})`;
+
+      // Tabel rincian HOG
+      const hogRows = [
+        {
+          part: "Wajah Penuh (Kasar)",
+          params: "48×48 px • cell 8×8 • block 16×16 • stride 8×8 • 9 bin",
+          formula: "5×5 blok × 4 sel × 9",
+          weight: "1.0×",
+          count: hogInfo.full_8x8,
+        },
+        {
+          part: "Wajah Penuh (Halus)",
+          params: "48×48 px • cell 6×6 • block 12×12 • stride 6×6 • 9 bin",
+          formula: "7×7 blok × 4 sel × 9",
+          weight: "1.0×",
+          count: hogInfo.full_6x6,
+        },
+        {
+          part: "Area Mulut (y:24–46, x:8–40)",
+          params: "32×24 px • cell 8×6 • block 16×12 • stride 8×6 • 9 bin",
+          formula: "3×3 blok × 4 sel × 9",
+          weight: "1.4×",
+          count: hogInfo.mouth,
+        },
+        {
+          part: "Area Alis & Mata (y:8–26, x:6–42)",
+          params: "36×18 px • cell 6×6 • block 12×12 • stride 6×6 • 9 bin",
+          formula: "5×2 blok × 4 sel × 9",
+          weight: "1.4×",
+          count: hogInfo.brow,
+        },
+      ];
+      document.getElementById("hog-detail-body").innerHTML = hogRows
+        .map(
+          (r) => `
+          <tr>
+            <td><strong>${r.part}</strong></td>
+            <td class="muted">${r.params}</td>
+            <td>${r.formula}</td>
+            <td>${r.weight}</td>
+            <td><strong>${Number(r.count).toLocaleString("id-ID")}</strong></td>
+          </tr>
+        `
+        )
+        .join("");
+      document.getElementById("hog-detail-foot").innerHTML = `
+        <tr>
+          <td colspan="4">TOTAL VEKTOR FITUR HOG (GABUNGAN)</td>
+          <td>${hogTotal.toLocaleString("id-ID")} fitur</td>
+        </tr>
+      `;
+
+      // Tabel rincian PCA
+      const trainVecs = Number(pcaInfo.train_vectors || m.train_samples_augmented || m.train_samples || 0);
+      const pcaRows = [
+        ["Input dari HOG", `${hogTotal.toLocaleString("id-ID")} fitur distandardisasi (StandardScaler: μ=0, σ=1)`],
+        ["Komponen Utama PCA", `${pcaInfo.total_components} komponen (solver covariance_eigh) → ${m.pca_explained_variance_pct}% variansi`],
+        ["Skip PC Pencahayaan", `Melewati ${pcaInfo.skip_top_pcs} komponen awal (PC1–PC${pcaInfo.skip_top_pcs}) untuk pencahayaan & rambut`],
+        ["Fitur PCA Aktif", `<strong>${pcaInfo.active_features} fitur</strong> (PC${pcaInfo.skip_top_pcs + 1}–PC${pcaInfo.total_components}) • Reduksi dimensi ${reductionPct}%`],
+        ["Normalisasi Subspace", `Power-whitening (λ<sup>−${pcaInfo.whiten_power ?? 0.4}</sup>) + normalisasi vektor unit L2`],
+        ["Klasifikasi Ruang PCA", `Cosine k-NN berbobot jarak (k=${pcaInfo.n_neighbors}, α=${pcaInfo.class_balance_alpha ?? 0.5}) atas ${trainVecs.toLocaleString("id-ID")} vektor latih`],
+      ];
+      document.getElementById("pca-detail-body").innerHTML = pcaRows
+        .map(
+          ([k, v]) => `
+          <tr>
+            <td><strong>${k}</strong></td>
+            <td>${v}</td>
+          </tr>
+        `
+        )
+        .join("");
+
+      // --- Tabel Perbandingan Lengkap + Daftar Fitur Individual ---
+      setupComparisonsAndFeatureList(m, hogInfo, pcaInfo, hogTotal);
 
       const tbody = document.getElementById("class-metrics-body");
       const tfoot = document.getElementById("class-metrics-foot");
@@ -585,6 +704,274 @@
       btnRetrain.disabled = false;
     }
   });
+
+  // --- Perbandingan Model (Test Set) & Daftar Fitur Individual ---
+  let _cachedHogAll = null;
+  function getAllHogRows() {
+    if (_cachedHogAll) return _cachedHogAll;
+    const rows = [];
+    const specs = [
+      { jenis: "HOG Full 8×8", prefix: "hog_full8", label: "HOG Full 8×8", bx: 5, by: 5 },
+      { jenis: "HOG Full 6×6", prefix: "hog_full6", label: "HOG Full 6×6", bx: 7, by: 7 },
+      { jenis: "HOG Mulut", prefix: "hog_mouth", label: "HOG Mulut (w=1.4)", bx: 3, by: 3 },
+      { jenis: "HOG Alis", prefix: "hog_brow", label: "HOG Alis & Mata (w=1.4)", bx: 5, by: 2 },
+    ];
+    const angles = [0, 20, 40, 60, 80, 100, 120, 140, 160];
+    specs.forEach((sp) => {
+      for (let y = 0; y < sp.by; y++) {
+        for (let x = 0; x < sp.bx; x++) {
+          for (let cy = 0; cy < 2; cy++) {
+            for (let cx = 0; cx < 2; cx++) {
+              for (let a = 0; a < angles.length; a++) {
+                const deg = angles[a];
+                rows.push({
+                  name: `${sp.label} · Blok (${x},${y}) · Sel (${cx},${cy}) · ${deg}°`,
+                  jenis: sp.jenis,
+                  code: `${sp.prefix}_b${x}_${y}_c${cx}_${cy}_o${deg}`,
+                });
+              }
+            }
+          }
+        }
+      }
+    });
+    _cachedHogAll = rows;
+    return rows;
+  }
+
+  function getModelFeatureRows(comp, pcaInfo, varianceRatios) {
+    const scope = comp.feature_scope || "pca_active";
+    if (scope === "hog_8x8") {
+      return getAllHogRows().slice(0, 900);
+    }
+    if (scope === "hog_all") {
+      return getAllHogRows();
+    }
+    if (scope === "pca_40") {
+      const rows = [];
+      for (let i = 1; i <= 40; i++) {
+        const pad = String(i).padStart(2, "0");
+        rows.push({
+          name: `PCA Subspace Kelas · Komponen Utama #${i}`,
+          jenis: "PCA Subspace",
+          code: `pca_sub_pc_${pad}`,
+        });
+      }
+      return rows;
+    }
+    if (scope === "pca_200") {
+      const rows = [];
+      for (let i = 1; i <= 200; i++) {
+        const pad = String(i).padStart(3, "0");
+        const varPct = varianceRatios[i - 1] != null ? ` (${Number(varianceRatios[i - 1]).toFixed(3)}% var)` : "";
+        rows.push({
+          name: `PCA Standar · Komponen Utama #${i}${varPct}`,
+          jenis: "PCA",
+          code: `pca_pc_${pad}`,
+        });
+      }
+      return rows;
+    }
+    // Default: pca_active (PC6..PC250)
+    const startPc = Number(pcaInfo.skip_top_pcs || 5) + 1;
+    const totalPc = Number(pcaInfo.total_components || 250);
+    const rows = [];
+    for (let pc = startPc; pc <= totalPc; pc++) {
+      const pad = String(pc).padStart(3, "0");
+      const varPct = varianceRatios[pc - 1] != null ? `${Number(varianceRatios[pc - 1]).toFixed(3)}% var` : "";
+      const infoStr = varPct ? ` (${varPct} · λ^-${pcaInfo.whiten_power ?? 0.4})` : "";
+      rows.push({
+        name: `PCA · Komponen Utama #${pc}${infoStr}`,
+        jenis: "PCA Aktif",
+        code: `pca_pc_${pad}`,
+      });
+    }
+    return rows;
+  }
+
+  function setupComparisonsAndFeatureList(m, hogInfo, pcaInfo, hogTotal) {
+    const comparisons = (m.comparisons && m.comparisons.length > 0)
+      ? m.comparisons
+      : [
+          {
+            id: "pca_whitened_knn",
+            model: "PCA + Power-Whitened k-NN",
+            features: "HOG Multi-Scale + Regional",
+            selection: `PCA (${pcaInfo.total_components} PC, skip ${pcaInfo.skip_top_pcs}, wp=${pcaInfo.whiten_power ?? 0.4})`,
+            num_features: pcaInfo.active_features,
+            feature_scope: "pca_active",
+            is_primary: true,
+            accuracy: m.accuracy,
+            precision: Number(((m.per_class.netral.precision + m.per_class.senang.precision + m.per_class.sedih.precision) / 300).toFixed(3)),
+            recall: Number(((m.per_class.netral.recall + m.per_class.senang.recall + m.per_class.sedih.recall) / 300).toFixed(3)),
+            f1: Number(((m.per_class.netral.f1 + m.per_class.senang.f1 + m.per_class.sedih.f1) / 300).toFixed(3)),
+          },
+        ];
+
+    const varianceRatios = m.pca_explained_variance_ratios || (pcaInfo.variance_ratios || []);
+    const compBody = document.getElementById("comparison-body");
+    const featBody = document.getElementById("feature-list-body");
+    const searchInput = document.getElementById("feature-search");
+    const btnModelFeat = document.getElementById("btn-view-model-features");
+    const btnHogFeat = document.getElementById("btn-view-hog-features");
+    const btnPrev = document.getElementById("btn-feat-prev");
+    const btnNext = document.getElementById("btn-feat-next");
+    const btnAll = document.getElementById("btn-feat-all");
+    const pageInfo = document.getElementById("feature-page-info");
+
+    let selectedIndex = Math.max(0, comparisons.findIndex((c) => c.is_primary));
+    let viewMode = "model"; // "model" | "hog_all"
+    let page = 1;
+    let showAll = false;
+    const PAGE_SIZE = 100;
+
+    function renderComparisonRows() {
+      compBody.innerHTML = comparisons
+        .map((c, idx) => {
+          const checked = idx === selectedIndex;
+          return `
+            <tr data-idx="${idx}" class="${checked ? "selected-row" : ""}">
+              <td><input type="checkbox" class="row-check" ${checked ? "checked" : ""} aria-label="Pilih ${c.model}" /></td>
+              <td><strong>${c.model}</strong>${c.is_primary ? ' <span class="muted small">(Utama)</span>' : ""}</td>
+              <td>${c.features}</td>
+              <td>${c.selection}</td>
+              <td class="num-col">${Number(c.num_features).toLocaleString("id-ID")}</td>
+              <td class="num-col"><strong>${Number(c.accuracy).toFixed(2)}%</strong></td>
+              <td class="num-col">${Number(c.precision).toFixed(3)}</td>
+              <td class="num-col">${Number(c.recall).toFixed(3)}</td>
+              <td class="num-col"><strong>${Number(c.f1).toFixed(3)}</strong></td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      compBody.querySelectorAll("tr").forEach((tr) => {
+        tr.addEventListener("click", () => {
+          selectedIndex = Number(tr.dataset.idx);
+          viewMode = "model";
+          page = 1;
+          showAll = false;
+          btnModelFeat.classList.add("active");
+          btnHogFeat.classList.remove("active");
+          renderComparisonRows();
+          renderSelectedDetail();
+        });
+      });
+    }
+
+    function renderFeatureTable() {
+      const comp = comparisons[selectedIndex];
+      const baseRows =
+        viewMode === "hog_all"
+          ? getAllHogRows()
+          : getModelFeatureRows(comp, pcaInfo, varianceRatios);
+
+      const q = searchInput.value.trim().toLowerCase();
+      const indexed = baseRows.map((r, i) => ({ no: i + 1, ...r }));
+      const filtered = q
+        ? indexed.filter(
+            (r) =>
+              r.name.toLowerCase().includes(q) ||
+              r.jenis.toLowerCase().includes(q) ||
+              r.code.toLowerCase().includes(q)
+          )
+        : indexed;
+
+      const total = filtered.length;
+      const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      if (page > totalPages) page = totalPages;
+
+      const slice = showAll
+        ? filtered
+        : filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+      featBody.innerHTML = slice
+        .map(
+          (r) => `
+          <tr>
+            <td class="num-col">${r.no}</td>
+            <td>${r.name}</td>
+            <td>${r.jenis}</td>
+            <td>${r.code}</td>
+          </tr>
+        `
+        )
+        .join("");
+
+      if (total === 0) {
+        featBody.innerHTML = `<tr><td colspan="4" class="muted">Tidak ada fitur yang cocok dengan pencarian.</td></tr>`;
+        pageInfo.textContent = "0 fitur ditemukan";
+      } else if (showAll) {
+        pageInfo.textContent = `Menampilkan semua ${total.toLocaleString("id-ID")} fitur`;
+      } else {
+        const startNo = (page - 1) * PAGE_SIZE + 1;
+        const endNo = Math.min(page * PAGE_SIZE, total);
+        pageInfo.textContent = `Menampilkan ${startNo}–${endNo} dari ${total.toLocaleString("id-ID")} fitur (Hal. ${page}/${totalPages})`;
+      }
+
+      btnPrev.disabled = showAll || page <= 1;
+      btnNext.disabled = showAll || page >= totalPages;
+      btnAll.textContent = showAll ? "Batasi 100/Hal." : "Tampilkan Semua";
+    }
+
+    function renderSelectedDetail() {
+      const comp = comparisons[selectedIndex];
+      document.getElementById("sel-model-title").textContent =
+        `${comp.model} · ${comp.features} · ${comp.selection}`;
+      document.getElementById("sel-acc").textContent = `${Number(comp.accuracy).toFixed(2)}%`;
+      document.getElementById("sel-prec").textContent = Number(comp.precision).toFixed(3);
+      document.getElementById("sel-rec").textContent = Number(comp.recall).toFixed(3);
+      document.getElementById("sel-f1").textContent = Number(comp.f1).toFixed(3);
+
+      const hogNote =
+        comp.feature_scope === "hog_8x8"
+          ? `HOG Full 8×8: ${hogInfo.full_8x8}`
+          : `Ekstraksi HOG: ${hogTotal.toLocaleString("id-ID")} (8×8: ${hogInfo.full_8x8}, 6×6: ${hogInfo.full_6x6.toLocaleString("id-ID")}, Mulut: ${hogInfo.mouth}, Alis: ${hogInfo.brow})`;
+      document.getElementById("sel-feature-summary").innerHTML =
+        `${Number(comp.num_features).toLocaleString("id-ID")} fitur dipakai <span>— ${hogNote}</span>`;
+
+      renderFeatureTable();
+    }
+
+    btnModelFeat.onclick = () => {
+      viewMode = "model";
+      page = 1;
+      showAll = false;
+      btnModelFeat.classList.add("active");
+      btnHogFeat.classList.remove("active");
+      renderFeatureTable();
+    };
+    btnHogFeat.onclick = () => {
+      viewMode = "hog_all";
+      page = 1;
+      showAll = false;
+      btnHogFeat.classList.add("active");
+      btnModelFeat.classList.remove("active");
+      renderFeatureTable();
+    };
+    searchInput.oninput = () => {
+      page = 1;
+      renderFeatureTable();
+    };
+    btnPrev.onclick = () => {
+      if (page > 1) {
+        page--;
+        renderFeatureTable();
+      }
+    };
+    btnNext.onclick = () => {
+      page++;
+      renderFeatureTable();
+    };
+    btnAll.onclick = () => {
+      showAll = !showAll;
+      page = 1;
+      renderFeatureTable();
+    };
+
+    renderComparisonRows();
+    renderSelectedDetail();
+  }
 
   // Init
   refreshStatus();

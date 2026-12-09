@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Deteksi &amp; Klasifikasi Ekspresi Wajah | HOG + PCA</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=7" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=10" />
 </head>
 <body>
   <div class="app-shell">
@@ -245,14 +245,169 @@
           <span class="muted small" id="eval-f1">Macro F1: -</span>
         </div>
         <div class="stat-card">
-          <span class="stat-label">Dimensi Fitur HOG</span>
+          <span class="stat-label">Fitur Ekstraksi HOG</span>
           <strong class="stat-value" id="eval-hog-dim">-</strong>
-          <span class="muted small">Multi-scale + Regional (mulut &amp; alis)</span>
+          <span class="muted small" id="eval-hog-detail">-</span>
         </div>
         <div class="stat-card">
-          <span class="stat-label">Komponen Utama PCA</span>
+          <span class="stat-label">Fitur Klasifikasi PCA</span>
           <strong class="stat-value" id="eval-pca-dim">-</strong>
           <span class="muted small" id="eval-pca-var">Variansi: -</span>
+        </div>
+      </div>
+
+      <div class="card feature-pipeline-card" style="margin-top: 18px;">
+        <div class="card-header" style="margin-bottom: 12px;">
+          <div>
+            <h2>Ringkasan Jumlah Fitur (Ekstraksi HOG &amp; Klasifikasi PCA)</h2>
+            <p class="muted">Perbandingan jumlah fitur dari citra wajah hingga ruang klasifikasi akhir PCA.</p>
+          </div>
+        </div>
+        <div class="feature-steps-grid">
+          <div class="feature-step">
+            <span class="feature-step-tag">1. Citra Input Grayscale</span>
+            <strong class="feature-step-val" id="fp-img-dim">48 &times; 48 px</strong>
+            <span class="muted small" id="fp-img-sub">2.304 piksel per wajah</span>
+          </div>
+          <div class="feature-step">
+            <span class="feature-step-tag">2. Ekstraksi Fitur HOG</span>
+            <strong class="feature-step-val" id="fp-hog-dim">-</strong>
+            <span class="muted small" id="fp-hog-sub">-</span>
+          </div>
+          <div class="feature-step">
+            <span class="feature-step-tag">3. Proyeksi PCA</span>
+            <strong class="feature-step-val" id="fp-pca-total">-</strong>
+            <span class="muted small" id="fp-pca-var">-</span>
+          </div>
+          <div class="feature-step highlight">
+            <span class="feature-step-tag">4. Fitur Aktif Klasifikasi PCA</span>
+            <strong class="feature-step-val" id="fp-pca-active">-</strong>
+            <span class="muted small" id="fp-pca-sub">-</span>
+          </div>
+        </div>
+
+        <!-- Rincian Lengkap HOG & PCA -->
+        <div class="feature-detail-grid">
+          <div class="feature-detail-box">
+            <h3>Rincian Ekstraksi Fitur HOG (4 Cabang Regional + Multi-Scale)</h3>
+            <div class="table-wrap">
+              <table class="metrics-table detail-table">
+                <thead>
+                  <tr>
+                    <th>Bagian Wajah</th>
+                    <th>Ukuran &amp; Parameter</th>
+                    <th>Rumus Blok</th>
+                    <th>Bobot</th>
+                    <th>Jumlah Fitur</th>
+                  </tr>
+                </thead>
+                <tbody id="hog-detail-body"></tbody>
+                <tfoot id="hog-detail-foot"></tfoot>
+              </table>
+            </div>
+          </div>
+
+          <div class="feature-detail-box">
+            <h3>Rincian Model Klasifikasi PCA (Subspace)</h3>
+            <div class="table-wrap">
+              <table class="metrics-table detail-table">
+                <thead>
+                  <tr>
+                    <th>Tahap / Parameter</th>
+                    <th>Nilai &amp; Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody id="pca-detail-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PERBANDINGAN LENGKAP (TEST SET) + DAFTAR FITUR INDIVIDUAL -->
+      <div class="card" style="margin-top: 18px;">
+        <div class="card-header">
+          <div>
+            <h2>Perbandingan lengkap (test set)</h2>
+            <p class="muted">Klik salah satu baris untuk melihat rincian metrik dan daftar fitur yang dipakai model tersebut.</p>
+          </div>
+        </div>
+        <div class="table-wrap comparison-wrap">
+          <table class="metrics-table comparison-table">
+            <thead>
+              <tr>
+                <th style="width: 44px;"></th>
+                <th>Model</th>
+                <th>Fitur</th>
+                <th>Seleksi / Reduksi</th>
+                <th class="num-col">Jml fitur</th>
+                <th class="num-col">Akurasi</th>
+                <th class="num-col">Precision</th>
+                <th class="num-col">Recall</th>
+                <th class="num-col">F1</th>
+              </tr>
+            </thead>
+            <tbody id="comparison-body">
+              <tr><td colspan="9" class="muted">Memuat tabel perbandingan...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="selected-model-section">
+          <div class="selected-model-title" id="sel-model-title">-</div>
+
+          <div class="selected-metrics-grid">
+            <div class="sel-metric-card">
+              <span class="stat-label">Akurasi</span>
+              <strong class="sel-metric-val" id="sel-acc">-</strong>
+            </div>
+            <div class="sel-metric-card">
+              <span class="stat-label">Precision</span>
+              <strong class="sel-metric-val" id="sel-prec">-</strong>
+            </div>
+            <div class="sel-metric-card">
+              <span class="stat-label">Recall</span>
+              <strong class="sel-metric-val" id="sel-rec">-</strong>
+            </div>
+            <div class="sel-metric-card">
+              <span class="stat-label">F1-score</span>
+              <strong class="sel-metric-val" id="sel-f1">-</strong>
+            </div>
+          </div>
+
+          <div class="feature-list-toolbar">
+            <div class="feature-list-summary" id="sel-feature-summary">-</div>
+            <div class="feature-list-controls">
+              <div class="pill-switch">
+                <button type="button" class="pill-btn active" id="btn-view-model-features">Fitur Model Terpilih</button>
+                <button type="button" class="pill-btn" id="btn-view-hog-features">Semua Fitur HOG (3.348)</button>
+              </div>
+              <input type="text" id="feature-search" class="search-input" placeholder="Cari fitur / nama kode..." />
+            </div>
+          </div>
+
+          <div class="feature-table-scroll">
+            <table class="metrics-table feature-list-table">
+              <thead>
+                <tr>
+                  <th class="num-col" style="width: 72px;">No</th>
+                  <th>Fitur</th>
+                  <th style="width: 170px;">Jenis</th>
+                  <th style="width: 240px;">Nama kode</th>
+                </tr>
+              </thead>
+              <tbody id="feature-list-body"></tbody>
+            </table>
+          </div>
+
+          <div class="pagination-bar" id="feature-pagination">
+            <span class="muted small" id="feature-page-info">-</span>
+            <div class="btn-group" style="width: auto;">
+              <button type="button" class="btn btn-sm" id="btn-feat-prev">Sebelumnya</button>
+              <button type="button" class="btn btn-sm" id="btn-feat-next">Berikutnya</button>
+              <button type="button" class="btn btn-sm" id="btn-feat-all">Tampilkan Semua</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -323,6 +478,6 @@
     </section>
   </div>
 
-  <script src="{{ url_for('static', filename='app.js') }}?v=7"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v=10"></script>
 </body>
 </html>

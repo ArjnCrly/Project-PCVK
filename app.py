@@ -25,7 +25,12 @@ from config import (
     WEB_HOST,
     WEB_PORT,
 )
-from features import detect_faces, extract_hog_with_preview, resize_for_inference
+from features import (
+    detect_faces,
+    extract_hog_with_preview,
+    get_hog_feature_breakdown,
+    resize_for_inference,
+)
 from pca_classifier import PCAClassifier
 from train import train_and_evaluate
 
@@ -233,12 +238,35 @@ def api_status():
             "error": _training_state["error"],
         }
 
+    hog_info = get_hog_feature_breakdown()
+    feature_info: Dict[str, Any] = {
+        "hog": hog_info,
+        "pca": None,
+    }
+    if model is not None and model.pca is not None and model.X_pca_train_ is not None:
+        total_pcs = int(model.pca.n_components_)
+        active_pcs = int(model.X_pca_train_.shape[1])
+        hog_total = max(int(hog_info["total"]), 1)
+        feature_info["pca"] = {
+            "total_components": total_pcs,
+            "skip_top_pcs": int(model.skip_pcs_),
+            "active_features": active_pcs,
+            "whiten_power": float(model.whiten_power),
+            "n_neighbors": int(model.n_neighbors),
+            "metric": model.metric,
+            "class_balance_alpha": float(model.class_balance_alpha),
+            "train_vectors": int(model.X_pca_train_.shape[0]),
+            "reduction_pct": round((1.0 - active_pcs / hog_total) * 100, 2),
+            "variance_ratios": [round(float(v) * 100, 4) for v in model.pca.explained_variance_ratio_],
+        }
+
     return jsonify(
         {
             "model_loaded": model is not None,
             "classes": CLASSES,
             "metrics": metrics,
             "dataset_info": dataset_info,
+            "feature_info": feature_info,
             "plots": available_plots,
             "training": train_state,
         }
