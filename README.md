@@ -8,8 +8,7 @@ Aplikasi website berbasis **Flask** yang menerima **input foto wajah** dari **ka
 
 ```text
 Proyek Akhir kel 2/
-├── api/index.py          # Entry point WSGI untuk Vercel Serverless
-├── vercel.json           # Konfigurasi routing Vercel
+├── vercel.json           # Konfigurasi fungsi Vercel (Zero-Config Flask pada app.py)
 ├── .vercelignore         # Mengecualikan dataset/training dari bundle Vercel
 ├── app.py                # Server Flask & REST API prediksi/evaluasi
 ├── main.py               # Entry point lokal (cek model, jalankan server, buka browser)
@@ -19,7 +18,7 @@ Proyek Akhir kel 2/
 ├── download_dataset.py   # Pengunduh & ekstraktor dataset Kaggle FER-2013 (3 kelas)
 ├── train.py              # Pelatihan, evaluasi akurasi, perbandingan model, & grafik PCA
 ├── templates/index.html  # Antarmuka website (Input Kamera / Galeri -> Output)
-├── static/               # CSS, JS, dan 18 sampel cepat (static/samples/)
+├── public/static/        # CSS, JS, dan 18 sampel cepat (disajikan CDN di Vercel)
 ├── dataset/              # Dataset FER-2013 Kaggle (lokal)
 └── models/               # Model terlatih (.npz & .joblib), metrik (.json), & grafik (.png)
 ```
@@ -49,5 +48,5 @@ Lalu buka **`http://127.0.0.1:5000`**.
 
 1. Pastikan seluruh perubahan sudah di-push ke repository GitHub (`ArjnCrly/Project-PCVK`).
 2. Buka [Vercel Dashboard](https://vercel.com/) → **Add New... > Project** → Import repository **`Project-PCVK`**.
-3. Vercel otomatis membaca `vercel.json`, `api/index.py`, dan `requirements.txt` (`flask`, `numpy`, `opencv-python-headless`) serta mengabaikan file training berat melalui `.vercelignore`.
+3. Vercel otomatis mendeteksi Flask (`app.py`) dengan `vercel.json`, `public/static/`, dan `requirements.txt` (`flask`, `numpy`, `opencv-python-headless`) serta mengabaikan file training berat melalui `.vercelignore`.
 4. Klik **Deploy**. *(Catatan: pelatihan ulang model tetap dijalankan secara lokal karena Vercel bersifat serverless read-only.)*

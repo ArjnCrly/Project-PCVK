@@ -13,7 +13,7 @@ MODELS_DIR = BASE_DIR / "models"
 MODEL_PATH = MODELS_DIR / "hog_pca_expression_model.joblib"
 INFERENCE_MODEL_PATH = MODELS_DIR / "hog_pca_inference.npz"
 METRICS_PATH = MODELS_DIR / "training_metrics.json"
-STATIC_SAMPLES_DIR = BASE_DIR / "static" / "samples"
+STATIC_SAMPLES_DIR = BASE_DIR / "public" / "static" / "samples"
 
 # Daftar 3 kelas ekspresi wajah
 CLASSES = ["netral", "senang", "sedih"]

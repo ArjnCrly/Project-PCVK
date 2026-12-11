@@ -40,7 +40,8 @@ IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
 app = Flask(
     __name__,
     template_folder=str(BASE_DIR / "templates"),
-    static_folder=str(BASE_DIR / "static"),
+    static_folder=str(BASE_DIR / "public" / "static"),
+    static_url_path="/static",
 )
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024  # Maksimal upload 16 MB
 app.config["TEMPLATES_AUTO_RELOAD"] = True
@@ -228,6 +229,7 @@ def _annotate_image(frame: np.ndarray, faces: List[Dict[str, Any]]) -> str:
 
 
 @app.route("/")
+@app.route("/index.html")
 def index():
     """Halaman utama web lokal."""
     return render_template("index.html")
