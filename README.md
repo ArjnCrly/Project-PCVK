@@ -1,61 +1,53 @@
-# Sistem Deteksi & Klasifikasi Ekspresi Wajah (HOG + PCA) — Web Lokal
+# Sistem Deteksi & Klasifikasi Ekspresi Wajah (HOG + PCA)
 
 Proyek Akhir PCVK (Pengolahan Citra dan Visi Komputer) — Kelompok 2.
 
-Aplikasi website lokal berbasis **Flask** yang menerima **input foto wajah** dari **kamera laptop** maupun **galeri/file**, lalu menghasilkan **deteksi wajah dan klasifikasi ekspresi** ke dalam 3 kelas (**netral**, **senang**, **sedih**) menggunakan ekstraksi fitur **HOG (Histogram of Oriented Gradients)** dan klasifikasi **PCA (Principal Component Analysis)** dengan dataset publik dari **Kaggle (`msambare/fer2013`)**.
+Aplikasi website berbasis **Flask** yang menerima **input foto wajah** dari **kamera laptop** maupun **galeri/file**, lalu menghasilkan **deteksi wajah dan klasifikasi ekspresi** ke dalam 3 kelas (**netral**, **senang**, **sedih**) menggunakan ekstraksi fitur **HOG (Histogram of Oriented Gradients)** dan klasifikasi **PCA (Principal Component Analysis)** dengan dataset publik dari **Kaggle (`msambare/fer2013`)**.
 
 ## Struktur Proyek
 
 ```text
 Proyek Akhir kel 2/
-├── app.py                # Server web lokal Flask & REST API prediksi/pelatihan
-├── main.py               # Entry point (cek model, jalankan server, buka browser)
+├── api/index.py          # Entry point WSGI untuk Vercel Serverless
+├── vercel.json           # Konfigurasi routing Vercel
+├── .vercelignore         # Mengecualikan dataset/training dari bundle Vercel
+├── app.py                # Server Flask & REST API prediksi/evaluasi
+├── main.py               # Entry point lokal (cek model, jalankan server, buka browser)
 ├── config.py             # Konfigurasi kelas, parameter HOG, PCA, dataset, & port web
 ├── features.py           # Deteksi wajah (Haar Cascade), penyelarasan ROI, resize, & HOG
-├── pca_classifier.py     # Klasifikasi subspace PCA (StandardScaler + PCA + cosine k-NN/centroid)
+├── pca_classifier.py     # Klasifikasi subspace PCA (inferensi NumPy murni via .npz)
 ├── download_dataset.py   # Pengunduh & ekstraktor dataset Kaggle FER-2013 (3 kelas)
-├── train.py              # Pelatihan, evaluasi akurasi, confusion matrix, & grafik PCA
-├── detect_realtime.py    # (Opsional) Mode deteksi desktop OpenCV
-├── templates/index.html  # Antarmuka website lokal (Input Kamera / Galeri -> Output)
-├── static/style.css      # Styling halaman web
-├── static/app.js         # Logika upload galeri, jepret kamera laptop, & visualisasi
-├── dataset/              # Dataset FER-2013 Kaggle (train/ & test/ untuk netral, senang, sedih)
-└── models/               # Model terlatih (.joblib), metrik (.json), & grafik evaluasi (.png)
+├── train.py              # Pelatihan, evaluasi akurasi, perbandingan model, & grafik PCA
+├── templates/index.html  # Antarmuka website (Input Kamera / Galeri -> Output)
+├── static/               # CSS, JS, dan 18 sampel cepat (static/samples/)
+├── dataset/              # Dataset FER-2013 Kaggle (lokal)
+└── models/               # Model terlatih (.npz & .joblib), metrik (.json), & grafik (.png)
 ```
 
 ## Alur Metode
 
-1. **Input Foto Wajah**: Pengguna memilih foto dari **Galeri / File** di perangkat atau menjepret foto langsung menggunakan **Kamera Laptop** (juga tersedia mode deteksi *live* opsional).
-2. **Deteksi Wajah**: Menggunakan OpenCV Haar Cascade (`haarcascade_frontalface_default.xml`) untuk menemukan lokasi wajah pada foto (atau dapat dilewati jika foto sudah berupa *crop* wajah).
-3. **Preprocessing**: Konversi grayscale dan resize ke `48×48` agar selaras dengan citra FER-2013 tanpa distorsi kontras berlebih.
-4. **Ekstraksi Fitur (HOG)**: Multi-scale + Regional HOG (`cell=(8,8)`, `(6,6)`, serta area khusus mulut dan alis/mata) menghasilkan vektor **3.348 fitur** beserta citra visualisasi gradien HOG.
-5. **Klasifikasi (PCA)**: Standardisasi `StandardScaler`, proyeksi ke **250 komponen utama PCA**, penghapusan 5 komponen pencahayaan awal (`skip_top_pcs=5`) + *eigenvalue power-whitening* (`0.4`), dan klasifikasi *distance-weighted cosine k-NN* di subspace PCA.
+1. **Input Foto Wajah**: Pengguna memilih foto dari **Galeri / File** (otomatis di-resize di browser agar ringan & aman untuk batas 4,5 MB Vercel) atau menjepret foto langsung menggunakan **Kamera Laptop**.
+2. **Deteksi Wajah**: OpenCV Haar Cascade (`haarcascade_frontalface_default.xml`) dengan penyelarasan ROI (`HAAR_CROP_TRIM`).
+3. **Preprocessing**: Konversi grayscale dan resize ke `48×48` piksel.
+4. **Ekstraksi Fitur (HOG)**: Multi-scale + Regional HOG (`full 8×8` = 900, `full 6×6` = 1.764, `mulut` = 324, `alis` = 360) menghasilkan vektor **3.348 fitur**.
+5. **Klasifikasi (PCA)**: Standardisasi `StandardScaler`, proyeksi ke **250 komponen utama PCA** (`81,82%` variansi), penghapusan 5 PC pencahayaan awal (`skip_top_pcs=5` → **245 fitur PCA aktif**), *eigenvalue power-whitening* ($\lambda^{-0.4}$), dan *distance-weighted Cosine k-NN* (`k=15`).
 
-## Cara Menjalankan Website Lokal
+## Menjalankan Secara Lokal
 
-Buka PowerShell di folder proyek:
+Untuk instalasi lengkap (termasuk fitur pelatihan ulang `train.py`):
 
 ```powershell
 cd "D:\Arjuna\Kuliah\PCVK\Proyek Akhir kel 2"
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe main.py
 ```
 
-Atau jalankan server web langsung:
+Lalu buka **`http://127.0.0.1:5000`**.
 
-```powershell
-.\.venv\Scripts\python.exe app.py
-```
+## Deploy ke Vercel
 
-Kemudian buka browser (Chrome / Edge) dan akses:
-
-```text
-http://127.0.0.1:5000
-```
-
-### Fitur Website
-- **Tab Input Foto (Kamera / Galeri)**:
-  - **Dari Galeri / File**: Unggah foto wajah (JPG/PNG/BMP), lihat pratinjau, lalu klik **Deteksi & Klasifikasi Ekspresi**.
-  - **Ambil dari Kamera Laptop**: Buka kamera laptop lalu klik **Jepret Foto & Klasifikasi** (tersedia juga opsi *Mode Deteksi Live Otomatis*).
-  - **Output Lengkap**: Foto beranotasi (*bounding box* & label kelas), skor probabilitas `Netral` / `Senang` / `Sedih`, pemilih multi-wajah jika ada >1 wajah, koordinat PCA `(PC1, PC2)`, serta pratinjau tahapan `1. Crop Wajah → 2. Grayscale (48×48) → 3. Fitur HOG`.
-- **Tab Dataset & Evaluasi Model**:
-  - Menampilkan sumber dataset Kaggle (`msambare/fer2013`), jumlah data latih & uji, Precision/Recall/F1 per kelas, Confusion Matrix, plot sebaran 2D PCA, kurva Explained Variance, dan tombol **Latih Ulang Model**.
+1. Pastikan seluruh perubahan sudah di-push ke repository GitHub (`ArjnCrly/Project-PCVK`).
+2. Buka [Vercel Dashboard](https://vercel.com/) → **Add New... > Project** → Import repository **`Project-PCVK`**.
+3. Vercel otomatis membaca `vercel.json`, `api/index.py`, dan `requirements.txt` (`flask`, `numpy`, `opencv-python-headless`) serta mengabaikan file training berat melalui `.vercelignore`.
+4. Klik **Deploy**. *(Catatan: pelatihan ulang model tetap dijalankan secara lokal karena Vercel bersifat serverless read-only.)*

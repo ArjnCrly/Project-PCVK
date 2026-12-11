@@ -5,7 +5,6 @@ from typing import Dict, List, Tuple, Union
 
 import cv2
 import numpy as np
-from skimage.feature import hog
 
 from config import (
     FACE_DETECTION_PARAMS,
@@ -162,18 +161,56 @@ def _compute_hog_vector(processed: np.ndarray) -> np.ndarray:
     return np.concatenate(vectors).astype(np.float32)
 
 
-def _render_hog_visualization(processed: np.ndarray) -> np.ndarray:
-    """Membuat citra visualisasi orientasi gradien HOG untuk tampilan UI."""
-    _, hog_image = hog(
-        processed,
-        orientations=HOG_VIS_PARAMS["orientations"],
-        pixels_per_cell=HOG_VIS_PARAMS["pixels_per_cell"],
-        cells_per_block=HOG_VIS_PARAMS["cells_per_block"],
-        block_norm=HOG_VIS_PARAMS["block_norm"],
-        visualize=True,
-        feature_vector=True,
-    )
-    return cv2.normalize(hog_image, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+def _render_hog_visualization(processed: np.ndarray, canvas_size: int = 144) -> np.ndarray:
+    """Membuat citra visualisasi orientasi gradien HOG menggunakan OpenCV + NumPy."""
+    img_f = processed.astype(np.float32)
+    gx = cv2.Sobel(img_f, cv2.CV_32F, 1, 0, ksize=1)
+    gy = cv2.Sobel(img_f, cv2.CV_32F, 0, 1, ksize=1)
+    mag, ang = cv2.cartToPolar(gx, gy, angleInDegrees=True)
+    ang = np.mod(ang, 180.0)
+
+    cell_h, cell_w = HOG_VIS_PARAMS["pixels_per_cell"]
+    nbins = HOG_VIS_PARAMS["orientations"]
+    n_cells_y = processed.shape[0] // cell_h
+    n_cells_x = processed.shape[1] // cell_w
+
+    hist = np.zeros((n_cells_y, n_cells_x, nbins), dtype=np.float32)
+    bin_width = 180.0 / nbins
+    bin_idx = np.clip((ang / bin_width).astype(np.int32), 0, nbins - 1)
+
+    for cy in range(n_cells_y):
+        y0, y1 = cy * cell_h, (cy + 1) * cell_h
+        for cx in range(n_cells_x):
+            x0, x1 = cx * cell_w, (cx + 1) * cell_w
+            np.add.at(hist[cy, cx], bin_idx[y0:y1, x0:x1], mag[y0:y1, x0:x1])
+
+    max_val = float(hist.max())
+    if max_val > 1e-6:
+        hist /= max_val
+
+    canvas = np.zeros((canvas_size, canvas_size), dtype=np.uint8)
+    step_y = canvas_size / n_cells_y
+    step_x = canvas_size / n_cells_x
+    radius = min(step_x, step_y) * 0.45
+
+    for cy in range(n_cells_y):
+        center_y = (cy + 0.5) * step_y
+        for cx in range(n_cells_x):
+            center_x = (cx + 0.5) * step_x
+            for b in range(nbins):
+                strength = float(hist[cy, cx, b])
+                if strength < 0.05:
+                    continue
+                # Garis tegak lurus arah gradien agar mengikuti kontur tepi wajah
+                theta = np.deg2rad((b + 0.5) * bin_width + 90.0)
+                dx = np.cos(theta) * radius
+                dy = np.sin(theta) * radius
+                p1 = (int(round(center_x - dx)), int(round(center_y - dy)))
+                p2 = (int(round(center_x + dx)), int(round(center_y + dy)))
+                intensity = int(min(255, max(35, strength * 255)))
+                cv2.line(canvas, p1, p2, intensity, 1, lineType=cv2.LINE_AA)
+
+    return canvas
 
 
 def extract_hog_features(

@@ -216,23 +216,60 @@
     }
   });
 
+  async function prepareGalleryBlob(file, isCropped) {
+    if (isCropped && file.size <= 1_500_000) {
+      return file;
+    }
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const maxSide = 960;
+        const longest = Math.max(img.width, img.height);
+        if (longest <= maxSide && file.size <= 1_500_000) {
+          resolve(file);
+          return;
+        }
+        const scale = longest > maxSide ? maxSide / longest : 1;
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        c.getContext("2d").drawImage(img, 0, 0, w, h);
+        c.toBlob(
+          (blob) => resolve(blob || file),
+          "image/jpeg",
+          0.88
+        );
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      };
+      img.src = url;
+    });
+  }
+
   galleryForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!selectedGalleryFile) return;
 
-    const formData = new FormData();
-    formData.append("image", selectedGalleryFile);
-    formData.append("cropped_face", chkCroppedMode.checked ? "true" : "false");
-    formData.append("source", "gallery");
-
     btnClassifyGallery.disabled = true;
     btnClassifyGallery.textContent = "Mendeteksi & Mengklasifikasi...";
     try {
+      const uploadBlob = await prepareGalleryBlob(selectedGalleryFile, chkCroppedMode.checked);
+      const formData = new FormData();
+      formData.append("image", uploadBlob, selectedGalleryFile.name || "photo.jpg");
+      formData.append("cropped_face", chkCroppedMode.checked ? "true" : "false");
+      formData.append("source", "gallery");
+
       const res = await fetch("/api/predict_image", { method: "POST", body: formData });
       const data = await res.json();
       renderClassificationOutput(data, "gallery");
     } catch (err) {
-      renderClassificationOutput({ error: "Gagal mengirim foto ke server lokal." });
+      renderClassificationOutput({ error: "Gagal mengirim foto ke server." });
     } finally {
       btnClassifyGallery.disabled = false;
       btnClassifyGallery.textContent = "Deteksi & Klasifikasi Ekspresi";
@@ -442,6 +479,15 @@
 
   // --- Status & Evaluasi ---
   function renderStatusAndMetrics(data) {
+    if (data.can_train === false) {
+      btnRetrain.disabled = true;
+      btnRetrain.textContent = "Latih Ulang (Khusus Lokal)";
+      btnRetrain.title = "Pelatihan model hanya dijalankan secara lokal (Vercel bersifat serverless read-only).";
+    } else {
+      btnRetrain.disabled = false;
+      btnRetrain.textContent = "Latih Ulang Model";
+      btnRetrain.title = "";
+    }
     if (data.model_loaded) {
       modelStatusBadge.textContent = "Model Siap (HOG + PCA)";
       modelStatusBadge.classList.remove("warn");

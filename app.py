@@ -2,13 +2,13 @@
 
 import base64
 import json
+import os
 import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import cv2
-import joblib
 import numpy as np
 from flask import Flask, jsonify, render_template, request, send_from_directory
 
@@ -19,9 +19,11 @@ from config import (
     DATASET_DIR,
     DATASET_INFO_PATH,
     DATASET_TRAIN_DIR,
+    INFERENCE_MODEL_PATH,
     METRICS_PATH,
     MODEL_PATH,
     MODELS_DIR,
+    STATIC_SAMPLES_DIR,
     WEB_HOST,
     WEB_PORT,
 )
@@ -32,7 +34,8 @@ from features import (
     resize_for_inference,
 )
 from pca_classifier import PCAClassifier
-from train import train_and_evaluate
+
+IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
 
 app = Flask(
     __name__,
@@ -68,12 +71,23 @@ ALLOWED_PLOTS = {
 }
 
 
+def _load_model_from_disk() -> Optional[PCAClassifier]:
+    """Memuat model inferensi ringan NPZ (prioritas) atau fallback ke joblib lokal."""
+    if INFERENCE_MODEL_PATH.exists():
+        return PCAClassifier.load_npz(INFERENCE_MODEL_PATH)
+    if MODEL_PATH.exists():
+        import joblib
+
+        return joblib.load(MODEL_PATH)
+    return None
+
+
 def get_model() -> Optional[PCAClassifier]:
     """Memuat model PCA secara lazy dan thread-safe."""
     global _model
     with _model_lock:
-        if _model is None and MODEL_PATH.exists():
-            _model = joblib.load(MODEL_PATH)
+        if _model is None:
+            _model = _load_model_from_disk()
         return _model
 
 
@@ -81,10 +95,7 @@ def reload_model() -> Optional[PCAClassifier]:
     """Memuat ulang model dari disk setelah proses training selesai."""
     global _model
     with _model_lock:
-        if MODEL_PATH.exists():
-            _model = joblib.load(MODEL_PATH)
-        else:
-            _model = None
+        _model = _load_model_from_disk()
         return _model
 
 
@@ -100,7 +111,7 @@ def _read_json_safe(path: Path) -> Optional[Dict[str, Any]]:
 def _encode_png_b64(img: np.ndarray, upscale_to: int = 0) -> str:
     """Mengubah array citra OpenCV menjadi data URL PNG base64."""
     out = img
-    if upscale_to > 0:
+    if upscale_to > 0 and (img.shape[0] != upscale_to or img.shape[1] != upscale_to):
         out = cv2.resize(img, (upscale_to, upscale_to), interpolation=cv2.INTER_NEAREST)
     ok, buf = cv2.imencode(".png", out)
     if not ok:
@@ -243,8 +254,15 @@ def api_status():
         "hog": hog_info,
         "pca": None,
     }
-    if model is not None and model.pca is not None and model.X_pca_train_ is not None:
-        total_pcs = int(model.pca.n_components_)
+    if model is not None and model.X_pca_train_ is not None:
+        total_pcs = int(
+            getattr(model, "n_pca_components_", 0)
+            or (model.pca.n_components_ if model.pca is not None else 0)
+        )
+        var_ratios_arr = getattr(model, "pca_explained_variance_ratio_", None)
+        if var_ratios_arr is None and model.pca is not None:
+            var_ratios_arr = model.pca.explained_variance_ratio_
+
         active_pcs = int(model.X_pca_train_.shape[1])
         hog_total = max(int(hog_info["total"]), 1)
         feature_info["pca"] = {
@@ -257,12 +275,18 @@ def api_status():
             "class_balance_alpha": float(model.class_balance_alpha),
             "train_vectors": int(model.X_pca_train_.shape[0]),
             "reduction_pct": round((1.0 - active_pcs / hog_total) * 100, 2),
-            "variance_ratios": [round(float(v) * 100, 4) for v in model.pca.explained_variance_ratio_],
+            "variance_ratios": (
+                [round(float(v) * 100, 4) for v in var_ratios_arr]
+                if var_ratios_arr is not None
+                else []
+            ),
         }
 
     return jsonify(
         {
             "model_loaded": model is not None,
+            "can_train": not IS_VERCEL,
+            "is_vercel": IS_VERCEL,
             "classes": CLASSES,
             "metrics": metrics,
             "dataset_info": dataset_info,
@@ -273,12 +297,40 @@ def api_status():
     )
 
 
+def _resolve_sample_file(subpath: str) -> Optional[Path]:
+    """Mencari file sampel secara aman dari folder dataset lokal atau static/samples."""
+    if not subpath:
+        return None
+    if subpath.startswith("samples/"):
+        rel = subpath[len("samples/") :]
+        target = (STATIC_SAMPLES_DIR / rel).resolve()
+        if STATIC_SAMPLES_DIR.resolve() in target.parents and target.is_file():
+            return target
+        return None
+    target = (DATASET_DIR / subpath).resolve()
+    if DATASET_DIR.resolve() in target.parents and target.is_file():
+        return target
+    return None
+
+
 @app.route("/api/dataset_samples")
 def api_dataset_samples():
-    """Mengembalikan daftar sampel gambar dari dataset Kaggle untuk galeri uji cepat."""
+    """Mengembalikan daftar sampel gambar dari dataset Kaggle atau static/samples."""
     samples: Dict[str, List[Dict[str, str]]] = {cls: [] for cls in CLASSES}
-    base_split = "train" if DATASET_TRAIN_DIR.exists() else ""
-    root = DATASET_TRAIN_DIR if base_split else DATASET_DIR
+    has_full_dataset = DATASET_TRAIN_DIR.exists() and any(
+        (DATASET_TRAIN_DIR / cls).exists() and any((DATASET_TRAIN_DIR / cls).iterdir())
+        for cls in CLASSES
+    )
+
+    if has_full_dataset:
+        root = DATASET_TRAIN_DIR
+        rel_prefix = "train"
+    elif STATIC_SAMPLES_DIR.exists():
+        root = STATIC_SAMPLES_DIR
+        rel_prefix = "samples"
+    else:
+        root = DATASET_DIR
+        rel_prefix = ""
 
     for cls in CLASSES:
         cls_dir = root / cls
@@ -292,7 +344,7 @@ def api_dataset_samples():
         step = max(1, len(files) // 6)
         picked = files[::step][:6]
         for p in picked:
-            rel = f"{base_split}/{cls}/{p.name}" if base_split else f"{cls}/{p.name}"
+            rel = f"{rel_prefix}/{cls}/{p.name}" if rel_prefix else f"{cls}/{p.name}"
             samples[cls].append(
                 {
                     "name": p.name,
@@ -306,10 +358,9 @@ def api_dataset_samples():
 
 @app.route("/dataset-sample/<path:subpath>")
 def serve_dataset_sample(subpath: str):
-    """Menyajikan file gambar sampel secara aman dari folder dataset."""
-    target = (DATASET_DIR / subpath).resolve()
-    dataset_root = DATASET_DIR.resolve()
-    if dataset_root not in target.parents or not target.is_file():
+    """Menyajikan file gambar sampel secara aman dari dataset lokal atau static/samples."""
+    target = _resolve_sample_file(subpath)
+    if target is None:
         return jsonify({"error": "File tidak ditemukan"}), 404
     return send_from_directory(str(target.parent), target.name)
 
@@ -377,9 +428,8 @@ def api_predict_image():
             cropped_face = bool(payload.get("cropped_face", False))
             source_type = payload.get("source", "camera")
         elif payload.get("sample_path"):
-            rel_path = payload["sample_path"]
-            target = (DATASET_DIR / rel_path).resolve()
-            if DATASET_DIR.resolve() in target.parents and target.is_file():
+            target = _resolve_sample_file(payload["sample_path"])
+            if target is not None:
                 frame = cv2.imread(str(target), cv2.IMREAD_COLOR)
                 cropped_face = bool(payload.get("cropped_face", True))
                 source_type = "sample"
@@ -407,6 +457,8 @@ def _run_training_job() -> None:
             _training_state["logs"].append(msg)
 
     try:
+        from train import train_and_evaluate
+
         train_and_evaluate(progress_callback=append_log)
         reload_model()
         with _train_lock:
@@ -421,6 +473,15 @@ def _run_training_job() -> None:
 @app.route("/api/train", methods=["POST"])
 def api_train():
     """Memulai proses pelatihan ulang model HOG + PCA di latar belakang."""
+    if IS_VERCEL:
+        return (
+            jsonify(
+                {
+                    "error": "Pelatihan ulang tidak didukung di Vercel Serverless. Jalankan train.py secara lokal lalu push model."
+                }
+            ),
+            400,
+        )
     with _train_lock:
         if _training_state["status"] == "running":
             return jsonify({"message": "Pelatihan model sedang berlangsung."}), 409

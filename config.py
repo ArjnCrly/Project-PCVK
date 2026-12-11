@@ -11,7 +11,9 @@ DATASET_INFO_PATH = DATASET_DIR / "dataset_info.json"
 
 MODELS_DIR = BASE_DIR / "models"
 MODEL_PATH = MODELS_DIR / "hog_pca_expression_model.joblib"
+INFERENCE_MODEL_PATH = MODELS_DIR / "hog_pca_inference.npz"
 METRICS_PATH = MODELS_DIR / "training_metrics.json"
+STATIC_SAMPLES_DIR = BASE_DIR / "static" / "samples"
 
 # Daftar 3 kelas ekspresi wajah
 CLASSES = ["netral", "senang", "sedih"]
@@ -36,12 +38,10 @@ HOG_REGION_WEIGHTS = {
     "brow": 1.4,
 }
 
-# Parameter visualisasi HOG (skimage)
+# Parameter visualisasi HOG (OpenCV + NumPy)
 HOG_VIS_PARAMS = {
     "orientations": 9,
     "pixels_per_cell": (6, 6),
-    "cells_per_block": (2, 2),
-    "block_norm": "L2-Hys",
 }
 
 # Parameter klasifikasi PCA (lighting-invariant power-whitened subspace)

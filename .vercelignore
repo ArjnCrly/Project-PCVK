@@ -1,0 +1,15 @@
+# Abaikan file lokal, dataset besar, dan skrip training dari bundle Vercel Serverless
+.venv/
+.git/
+__pycache__/
+*.py[cod]
+downloads/
+dataset/
+models/*.joblib
+train.py
+download_dataset.py
+collect_data.py
+detect_realtime.py
+main.py
+requirements-dev.txt
+README.md

@@ -19,6 +19,7 @@ from config import (
     DATASET_INFO_PATH,
     DATASET_TEST_DIR,
     DATASET_TRAIN_DIR,
+    INFERENCE_MODEL_PATH,
     METRICS_PATH,
     MODEL_PATH,
     MODELS_DIR,
@@ -373,8 +374,9 @@ def train_and_evaluate(
     save_pca_plots(model, MODELS_DIR)
     comparisons = _evaluate_comparisons(X_train, y_train, X_test, y_test, model, y_pred, log)
 
-    log("Menyimpan model terlatih...")
+    log("Menyimpan model terlatih (.joblib & .npz ringan untuk web/Vercel)...")
     joblib.dump(model, MODEL_PATH, compress=3)
+    model.save_npz(INFERENCE_MODEL_PATH)
 
     explained_var = float(np.sum(model.pca.explained_variance_ratio_) * 100)
     dataset_source = "Kaggle - msambare/fer2013"
